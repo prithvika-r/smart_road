@@ -1,0 +1,375 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - {{ super() }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .stat-card {
+        border-radius: 8px;
+        padding: 1.5rem;
+        color: white;
+        text-align: center;
+        margin-bottom: 1.5rem;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        transition: transform 0.2s;
+    }
+    
+    .stat-card:hover {
+        transform: translateY(-5px);
+    }
+    
+    .stat-card h3 {
+        font-size: 2rem;
+        margin: 0;
+        font-weight: bold;
+    }
+    
+    .stat-card p {
+        margin: 0.5rem 0 0;
+        opacity: 0.9;
+    }
+    
+    .card {
+        margin-bottom: 1.5rem;
+        border: none;
+        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+    }
+    
+    .card-header {
+        background-color: #f8f9fa;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.125);
+        font-weight: 600;
+    }
+    
+    .table th {
+        font-weight: 600;
+        border-top: none;
+    }
+    
+    .status-badge {
+        font-size: 0.75rem;
+        padding: 0.35em 0.65em;
+    }
+    
+    .priority-high { background-color: #dc3545; }
+    .priority-medium { background-color: #fd7e14; }
+    .priority-low { background-color: #20c997; }
+    
+    .status-pending { background-color: #6c757d; }
+    .status-in_review { background-color: #0dcaf0; }
+    .status-in_progress { background-color: #0d6efd; }
+    .status-resolved { background-color: #198754; }
+    .status-rejected { background-color: #dc3545; }
+    
+    .recent-activity {
+        list-style: none;
+        padding: 0;
+    }
+    
+    .recent-activity li {
+        padding: 0.75rem 0;
+        border-bottom: 1px solid #eee;
+    }
+    
+    .recent-activity li:last-child {
+        border-bottom: none;
+    }
+    
+    .activity-time {
+        font-size: 0.8rem;
+        color: #6c757d;
+    }
+    
+    .map-container {
+        height: 400px;
+        width: 100%;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+    
+    .report-image {
+        width: 60px;
+        height: 60px;
+        object-fit: cover;
+        border-radius: 4px;
+    }
+    
+    .pagination .page-link {
+        color: #0d6efd;
+    }
+    
+    .pagination .page-item.active .page-link {
+        background-color: #0d6efd;
+        border-color: #0d6efd;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Page Heading -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">Dashboard</h1>
+            {% if current_user.role == 'official' and current_user.panchayat %}
+            <small class="text-muted">{{ current_user.panchayat.name }}</small>
+            {% endif %}
+        </div>
+        {% if current_user.role == 'citizen' %}
+        <a href="{{ url_for('report_issue') }}" class="btn btn-primary">
+            <i class="bi bi-plus-circle"></i> New Report
+        </a>
+        {% elif current_user.role in ['official', 'admin'] %}
+        <a href="{{ url_for('view_reports') }}" class="btn btn-primary">
+            <i class="bi bi-list-check"></i> Manage Reports
+        </a>
+        {% endif %}
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="row">
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="stat-card bg-primary">
+                <h3>{{ stats.total }}</h3>
+                <p>Total Reports</p>
+                <div class="text-white-50 small">All time</div>
+            </div>
+        </div>
+        
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="stat-card bg-warning">
+                <h3>{{ stats.pending }}</h3>
+                <p>Pending</p>
+                <div class="text-white-50 small">Awaiting review</div>
+            </div>
+        </div>
+        
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="stat-card bg-info">
+                <h3>{{ stats.in_progress }}</h3>
+                <p>In Progress</p>
+                <div class="text-white-50 small">Being addressed</div>
+            </div>
+        </div>
+        
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="stat-card bg-success">
+                <h3>{{ stats.resolved }}</h3>
+                <p>Resolved</p>
+                <div class="text-white-50 small">Completed issues</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Recent Reports -->
+        <div class="col-lg-8">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                    <h6 class="m-0 font-weight-bold text-primary">Recent Reports</h6>
+                    <div class="dropdown no-arrow
+                        <a class="dropdown-toggle" href="#" role="button" id="dropdownMenuLink" data-bs-toggle="dropdown">
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </a>
+                        <div class="dropdown-menu dropdown-menu-end shadow">
+                            <a class="dropdown-item" href="{{ url_for('view_reports') }}">View All</a>
+                            <a class="dropdown-item" href="#">Export Data</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Title</th>
+                                    <th>Status</th>
+                                    <th>Priority</th>
+                                    <th>Reported</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for report in reports %}
+                                <tr>
+                                    <td>#{{ '%05d' % report.id }}</td>
+                                    <td>
+                                        <div class="d-flex align-items-center">
+                                            {% if report.image_filename %}
+                                            <img src="{{ url_for('uploaded_file', filename=report.image_filename) }}" 
+                                                 class="report-image me-2" alt="Report Image">
+                                            {% endif %}
+                                            <div>
+                                                <div class="fw-bold">{{ report.title|truncate(30) }}</div>
+                                                <div class="text-muted small">{{ report.issue_type|default('Other', true) }}</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="badge status-{{ report.status }} status-badge">
+                                            {{ report.status|replace('_', ' ')|title }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge priority-{{ report.severity }}">
+                                            {{ report.severity|title }}
+                                        </span>
+                                    </td>
+                                    <td class="text-nowrap">{{ report.created_at|datetimeformat('medium') }}</td>
+                                    <td>
+                                        <a href="{{ url_for('view_report', report_id=report.id) }}" 
+                                           class="btn btn-sm btn-outline-primary"
+                                           title="View Details">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                        {% if current_user.role in ['official', 'admin'] %}
+                                        <a href="{{ url_for('view_report', report_id=report.id) }}" 
+                                           class="btn btn-sm btn-outline-secondary"
+                                           title="View Details">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="6" class="text-center py-4">
+                                        <div class="text-muted">No reports found.</div>
+                                        {% if current_user.role == 'citizen' %}
+                                        <a href="{{ url_for('report_issue') }}" class="btn btn-primary mt-2">
+                                            <i class="bi bi-plus-circle"></i> Create Report
+                                        </a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- Pagination removed as we're not using it in the dashboard -->
+                </div>
+            </div>
+            
+            <!-- Map View -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Reports Map</h6>
+                </div>
+                <div class="card-body p-0">
+                    <div id="map" class="map-container"></div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Right Sidebar -->
+        <div class="col-lg-4">
+            <!-- Recent Activity -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Recent Activity</h6>
+                </div>
+                <div class="card-body">
+                    <ul class="recent-activity">
+                        {% for update in recent_updates %}
+                        <li>
+                            <div class="d-flex justify-content-between">
+                                <strong>#{{ '%05d' % update.report.id }} {{ update.report.title|truncate(20) }}</strong>
+                                <span class="badge bg-{{ 'success' if update.status == 'resolved' else 'warning' if update.status == 'in_progress' else 'info' if update.status == 'in_review' else 'secondary' }} status-badge">
+                                    {{ update.status|replace('_', ' ')|title }}
+                                </span>
+                            </div>
+                            <div class="small">
+                                {{ update.comment|truncate(50) if update.comment else 'Status updated' }}
+                            </div>
+                            <div class="activity-time">
+                                <i class="bi bi-clock"></i> {{ update.created_at|humanize() }}
+                            </div>
+                        </li>
+                        {% else %}
+                        <li class="text-center py-3 text-muted">
+                            No recent activity
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            
+            <!-- Quick Stats -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Issue Types</h6>
+                </div>
+                <div class="card-body">
+                    {% if issue_types %}
+                        {% set total_issues = issue_types.values()|sum %}
+                        {% for issue_type, count in issue_types.items() %}
+                        {% set percentage = "%.0f"|format((count / total_issues * 100) if total_issues > 0 else 0) %}
+                        {% set bg_class = 'danger' if issue_type == 'pothole' else 'warning' if issue_type == 'drainage issue' else 'info' if issue_type == 'streetlight issue' else 'secondary' %}
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span>{{ issue_type|title }}</span>
+                                <span>{{ count }} ({{ percentage }}%)</span>
+                            </div>
+                            <div class="progress">
+                                <div class="progress-bar bg-{{ bg_class }}" 
+                                     data-percentage="{{ percentage }}"
+                                     role="progressbar" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="text-center py-3 text-muted">
+                            No data available
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+            
+            <!-- Quick Actions -->
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Quick Actions</h6>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        {% if current_user.role == 'citizen' %}
+                        <a href="{{ url_for('report_issue') }}" class="btn btn-primary">
+                            <i class="bi bi-plus-circle"></i> New Report
+                        </a>
+                        {% elif current_user.role in ['official', 'admin'] %}
+                        <a href="{{ url_for('view_reports') }}" class="btn btn-primary">
+                            <i class="bi bi-list-check"></i> Manage Reports
+                        </a>
+                        {% endif %}
+                        {% if current_user.role == 'admin' %}
+                        <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-primary">
+                            <i class="bi bi-gear"></i> Admin Panel
+                        </a>
+                        {% endif %}
+                        <a href="#" class="btn btn-outline-secondary">
+                            <i class="bi bi-download"></i> Export Data
+                        </a>
+                        <a href="{{ url_for('profile') }}" class="btn btn-outline-secondary">
+                            <i class="bi bi-person"></i> Profile
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- Include Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+<!-- Include Dashboard JS -->
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+
+<script>
+// Pass reports data to JavaScript
+window.reportsData = {{ all_reports|tojson|safe }};
+</script>
+{% endblock %}

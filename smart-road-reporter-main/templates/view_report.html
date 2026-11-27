@@ -1,0 +1,400 @@
+{% extends "base.html" %}
+
+{% block title %}{{ report.title }} - {{ super() }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    #reportMap {
+        height: 300px;
+        width: 100%;
+        margin-bottom: 1rem;
+        border-radius: 8px;
+        border: 1px solid #dee2e6;
+    }
+    .status-badge {
+        font-size: 1rem;
+        padding: 0.5em 1em;
+    }
+    .update-card {
+        border-left: 4px solid #0d6efd;
+        margin-bottom: 1rem;
+    }
+    .update-card .card-header {
+        background-color: #f8f9fa;
+        border-bottom: 1px solid rgba(0,0,0,.125);
+    }
+    .update-image {
+        max-width: 100%;
+        max-height: 200px;
+        margin-top: 1rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h2 class="h4 mb-0">{{ report.title }}</h2>
+                <span class="badge bg-{{ 'success' if report.status == 'resolved' else 'warning' if report.status == 'in_progress' else 'info' if report.status == 'in_review' else 'secondary' }} status-badge">
+                    {{ report.status|replace('_', ' ')|title }}
+                </span>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        {% if report.image_filename %}
+                            <img src="{{ url_for('uploaded_file', filename=report.image_filename) }}" 
+                                 alt="Report Image" class="img-fluid rounded mb-3">
+                        {% else %}
+                            <div class="bg-light text-center p-5 mb-3 rounded">
+                                <i class="bi bi-image" style="font-size: 3rem; color: #6c757d;"></i>
+                                <p class="mt-2 mb-0">No image available</p>
+                            </div>
+                        {% endif %}
+                        
+                        <div class="mb-3">
+                            <h5>Description</h5>
+                            <p class="text-muted">{{ report.description or 'No description provided.' }}</p>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <h5>Reported By</h5>
+                            <p class="mb-1">{{ report.reported_by.username }}</p>
+                            <small class="text-muted">{{ report.created_at.strftime('%B %d, %Y at %I:%M %p') }}</small>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <h5>Location</h5>
+                        <div id="reportMap"></div>
+                        
+                        <div class="row mt-3">
+                            <div class="col-6">
+                                <div class="card bg-light">
+                                    <div class="card-body p-3">
+                                        <h6 class="card-subtitle mb-1 text-muted">Severity</h6>
+                                        <p class="card-text mb-0">
+                                            {% if report.severity == 'high' %}
+                                                <span class="badge bg-danger">High</span>
+                                            {% elif report.severity == 'medium' %}
+                                                <span class="badge bg-warning text-dark">Medium</span>
+                                            {% else %}
+                                                <span class="badge bg-info text-dark">Low</span>
+                                            {% endif %}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="card bg-light">
+                                    <div class="card-body p-3">
+                                        <h6 class="card-subtitle mb-1 text-muted">Type</h6>
+                                        <p class="card-text mb-0">{{ report.issue_type|title or 'N/A' }}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        {% if report.panchayat %}
+                        <div class="card bg-light mt-3">
+                            <div class="card-body p-3">
+                                <h6 class="card-subtitle mb-1 text-muted">Responsible Panchayat</h6>
+                                <p class="card-text mb-0">{{ report.panchayat.name }}</p>
+                                {% if report.panchayat.contact_person %}
+                                    <small class="text-muted">Contact: {{ report.panchayat.contact_person }}</small>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Updates Section -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h3 class="h5 mb-0">Updates</h3>
+            </div>
+            <div class="card-body">
+                {% if report.updates.count() > 0 %}
+                    {% for update in report.updates %}
+                        <div class="update-card card mb-3">
+                            <div class="card-header bg-transparent d-flex justify-content-between">
+                                <div>
+                                    <strong>{{ update.user.username }}</strong>
+                                    <span class="text-muted ms-2">
+                                        {{ update.created_at.strftime('%B %d, %Y at %I:%M %p') }}
+                                    </span>
+                                </div>
+                                <span class="badge bg-{{ 'success' if update.status == 'resolved' else 'warning' if update.status == 'in_progress' else 'info' if update.status == 'in_review' else 'secondary' }}">
+                                    {{ update.status|replace('_', ' ')|title }}
+                                </span>
+                            </div>
+                            <div class="card-body">
+                                {% if update.comment %}
+                                    <p class="card-text">{{ update.comment }}</p>
+                                {% endif %}
+                                {% if update.image_filename %}
+                                    <img src="{{ url_for('uploaded_file', filename=update.image_filename) }}" 
+                                         alt="Update Image" class="update-image img-thumbnail">
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted text-center py-3">No updates yet.</p>
+                {% endif %}
+                
+                <!-- Add Update Form (for officials) -->
+                {% if current_user.is_authenticated and current_user.role in ['official', 'admin'] %}
+                    <hr>
+                    <h4 class="h5 mb-3">Add Update</h4>
+                    <form method="POST" action="{{ url_for('update_status', report_id=report.id) }}" enctype="multipart/form-data">
+                        <div class="mb-3">
+                            <label for="status" class="form-label">Status</label>
+                            <select class="form-select" id="status" name="status" required>
+                                <option value="in_review" {% if report.status == 'in_review' %}selected{% endif %}>In Review</option>
+                                <option value="in_progress" {% if report.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                                <option value="resolved" {% if report.status == 'resolved' %}selected{% endif %}>Resolved</option>
+                                <option value="rejected" {% if report.status == 'rejected' %}selected{% endif %}>Rejected</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="comment" class="form-label">Comment</label>
+                            <textarea class="form-control" id="comment" name="comment" rows="3" required></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="update_image" class="form-label">Add Image (Optional)</label>
+                            <input class="form-control" type="file" id="update_image" name="image" accept="image/*">
+                        </div>
+                        <button type="submit" class="btn btn-primary">Update Status</button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <!-- Action Buttons -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h3 class="h5 mb-0">Actions</h3>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="#" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#shareModal">
+                        <i class="bi bi-share"></i> Share Report
+                    </a>
+                    
+                    {% if current_user.is_authenticated and (current_user.role in ['official', 'admin'] or current_user.id == report.reported_by_id) %}
+                        <a href="#" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editModal">
+                            <i class="bi bi-pencil"></i> Edit Report
+                        </a>
+                    {% endif %}
+                    
+                    {% if current_user.is_authenticated and current_user.role == 'admin' %}
+                        <a href="#" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal">
+                            <i class="bi bi-trash"></i> Delete Report
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        
+        <!-- Report Details -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h3 class="h5 mb-0">Report Details</h3>
+            </div>
+            <div class="list-group list-group-flush">
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Report ID</span>
+                        <span>#{{ '%05d' % report.id }}</span>
+                    </div>
+                </div>
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Created</span>
+                        <span>{{ report.created_at.strftime('%b %d, %Y') }}</span>
+                    </div>
+                </div>
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Last Updated</span>
+                        <span>{{ report.updated_at.strftime('%b %d, %Y') }}</span>
+                    </div>
+                </div>
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Confidence</span>
+                        <span>{{ '%.0f'|format(report.confidence * 100) if report.confidence else 'N/A' }}%</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+            </div>
+</div>
+
+<!-- Share Modal -->
+<div class="modal fade" id="shareModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Share Report</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="shareLink" class="form-label">Link to share</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="shareLink" 
+                               value="{{ url_for('view_report', report_id=report.id, _external=True) }}" readonly>
+                        <button class="btn btn-outline-secondary" type="button" id="copyLinkBtn">
+                            <i class="bi bi-clipboard"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="text-center">
+                    <button class="btn btn-outline-primary me-2">
+                        <i class="bi bi-whatsapp"></i> WhatsApp
+                    </button>
+                    <button class="btn btn-outline-primary me-2">
+                        <i class="bi bi-envelope"></i> Email
+                    </button>
+                    <button class="btn btn-outline-primary">
+                        <i class="bi bi-link-45deg"></i> Copy Link
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Modal (for report owner and officials) -->
+{% if current_user.is_authenticated and (current_user.role in ['official', 'admin'] or current_user.id == report.reported_by_id) %}
+<div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('edit_report', report_id=report.id) }}">
+                <div class="modal-header">
+                    <h5 class="modal-title">Edit Report</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="editTitle" class="form-label">Title</label>
+                        <input type="text" class="form-control" id="editTitle" name="title" value="{{ report.title }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="editDescription" class="form-label">Description</label>
+                        <textarea class="form-control" id="editDescription" name="description" rows="3">{{ report.description or '' }}</textarea>
+                    </div>
+                    {% if current_user.role in ['official', 'admin'] %}
+                    <div class="mb-3">
+                        <label for="editSeverity" class="form-label">Severity</label>
+                        <select class="form-select" id="editSeverity" name="severity">
+                            <option value="low" {% if report.severity == 'low' %}selected{% endif %}>Low</option>
+                            <option value="medium" {% if report.severity == 'medium' %}selected{% endif %}>Medium</option>
+                            <option value="high" {% if report.severity == 'high' %}selected{% endif %}>High</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="editType" class="form-label">Type</label>
+                        <input type="text" class="form-control" id="editType" name="issue_type" value="{{ report.issue_type or '' }}">
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Delete Confirmation Modal (for admins) -->
+{% if current_user.is_authenticated and current_user.role == 'admin' %}
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Delete Report</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete this report? This action cannot be undone.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form method="POST" action="{{ url_for('delete_report', report_id=report.id) }}" class="d-inline">
+                    <button type="submit" class="btn btn-danger">Delete Report</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<!-- Include Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+
+<script>
+// Initialize map for report view
+function initReportMap() {
+    const lat = {{ report.latitude }};
+    const lng = {{ report.longitude }};
+    
+    const map = L.map('reportMap').setView([lat, lng], 15);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+    
+    // Add marker
+    L.marker([lat, lng], {
+        draggable: false
+    }).addTo(map);
+    
+    // Add circle to show accuracy if available
+    L.circle([lat, lng], {
+        color: '#0d6efd',
+        fillColor: '#0d6efd',
+        fillOpacity: 0.1,
+        radius: 100  // 100m radius
+    }).addTo(map);
+}
+
+// Initialize map and other components
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize the map
+    initReportMap();
+    
+    // Copy link to clipboard
+    document.getElementById('copyLinkBtn').addEventListener('click', function() {
+        const shareLink = document.getElementById('shareLink');
+        shareLink.select();
+        document.execCommand('copy');
+        
+        // Show tooltip or feedback
+        const tooltip = new bootstrap.Tooltip(this, {
+            title: 'Copied!',
+            trigger: 'manual'
+        });
+        tooltip.show();
+        
+        setTimeout(() => {
+            tooltip.hide();
+        }, 1500);
+    });
+});
+</script>
+{% endblock %}

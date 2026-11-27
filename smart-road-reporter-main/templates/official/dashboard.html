@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+
+{% block title %}Official Dashboard - Smart Road Reporter{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">Official Dashboard</h1>
+        <div>
+            <a href="{{ url_for('report_issue') }}" class="btn btn-primary">
+                <i class="bi bi-plus-circle"></i> New Report
+            </a>
+            {% if current_user.panchayat %}
+            <span class="ms-2 text-muted">
+                <i class="bi bi-geo-alt"></i> {{ current_user.panchayat.name }}
+            </span>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="row">
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                Total Reports</div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ stats.total }}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="bi bi-file-earmark-text fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-warning shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">
+                                Pending Review</div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ stats.pending }}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="bi bi-hourglass-split fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-info shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
+                                In Progress</div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ stats.in_progress }}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="bi bi-gear-wide-connected fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-success shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
+                                Resolved</div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ stats.resolved }}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="bi bi-check-circle fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Recent Reports -->
+        <div class="col-lg-8">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                    <h6 class="m-0 font-weight-bold text-primary">Recent Reports</h6>
+                    <div class="dropdown no-arrow">
+                        <a class="dropdown-toggle" href="#" role="button" id="dropdownMenuLink" data-bs-toggle="dropdown">
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </a>
+                        <div class="dropdown-menu dropdown-menu-end shadow">
+                            <a class="dropdown-item" href="{{ url_for('view_reports') }}">View All</a>
+                            <a class="dropdown-item" href="{{ url_for('report_issue') }}">New Report</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Title</th>
+                                    <th>Status</th>
+                                    <th>Reported By</th>
+                                    <th>Reported On</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for report in reports %}
+                                <tr>
+                                    <td>#{{ '%05d' % report.id }}</td>
+                                    <td>{{ report.title|truncate(30) }}</td>
+                                    <td>
+                                        <span class="badge 
+                                            {% if report.status == 'pending' %}bg-warning
+                                            {% elif report.status == 'in_progress' %}bg-info
+                                            {% elif report.status == 'resolved' %}bg-success
+                                            {% else %}bg-secondary{% endif %}">
+                                            {{ report.status|replace('_', ' ')|title }}
+                                        </span>
+                                    </td>
+                                    <td>{{ report.reported_by.username }}</td>
+                                    <td>{{ report.created_at|datetimeformat('medium') }}</td>
+                                    <td>
+                                        <a href="{{ url_for('view_report', report_id=report.id) }}" 
+                                           class="btn btn-sm btn-outline-primary"
+                                           title="View Details">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="6" class="text-center">No reports found.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="col-lg-4">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Quick Actions</h6>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <a href="{{ url_for('report_issue') }}" class="btn btn-primary mb-3">
+                            <i class="bi bi-plus-circle"></i> Create New Report
+                        </a>
+                        <a href="{{ url_for('view_reports') }}" class="btn btn-outline-secondary mb-3">
+                            <i class="bi bi-list-ul"></i> View All Reports
+                        </a>
+                        <a href="#" class="btn btn-outline-info" data-bs-toggle="modal" data-bs-target="#assignReportModal">
+                            <i class="bi bi-person-plus"></i> Assign Report
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Activity -->
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Recent Activity</h6>
+                </div>
+                <div class="card-body">
+                    <div class="list-group list-group-flush">
+                        {% for update in recent_activity %}
+                        <div class="list-group-item px-0 py-2">
+                            <div class="d-flex w-100 justify-content-between">
+                                <h6 class="mb-1">Report #{{ update.report.id }}</h6>
+                                <small class="text-muted">{{ update.created_at|humanize }}</small>
+                            </div>
+                            <p class="mb-1">Status changed to <span class="fw-bold">{{ update.status|replace('_', ' ')|title }}</span></p>
+                            {% if update.comment %}
+                            <small class="text-muted">"{{ update.comment|truncate(50) }}"</small>
+                            {% endif %}
+                        </div>
+                        {% else %}
+                        <p class="text-muted text-center my-3">No recent activity</p>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Assign Report Modal -->
+<div class="modal fade" id="assignReportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Assign Report</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="assignReportForm">
+                    <div class="mb-3">
+                        <label for="reportSelect" class="form-label">Select Report</label>
+                        <select class="form-select" id="reportSelect" required>
+                            <option value="" selected disabled>Choose a report...</option>
+                            {% for report in reports %}
+                                {% if report.status == 'pending' %}
+                                <option value="{{ report.id }}">#{{ '%05d' % report.id }} - {{ report.title|truncate(30) }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="officialSelect" class="form-label">Assign To</label>
+                        <select class="form-select" id="officialSelect" required>
+                            <option value="" selected disabled>Select an official...</option>
+                            {% for official in officials %}
+                                <option value="{{ official.id }}">{{ official.username }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary">Assign</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

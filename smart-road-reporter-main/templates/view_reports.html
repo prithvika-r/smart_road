@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block title %}View Reports - Smart Road Reporter{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>All Reports</h1>
+        <a href="{{ url_for('report_issue') }}" class="btn btn-primary">
+            <i class="bi bi-plus-circle"></i> New Report
+        </a>
+    </div>
+    
+    <div class="card shadow-sm">
+        <div class="card-body">
+            {% if reports %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Title</th>
+                                <th>Status</th>
+                                <th>Priority</th>
+                                <th>Reported On</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for report in reports %}
+                            <tr>
+                                <td>#{{ '%05d' % report.id }}</td>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        {% if report.image_filename %}
+                                        <img src="{{ url_for('uploaded_file', filename=report.image_filename) }}" 
+                                             class="report-image me-2" alt="Report Image" width="50">
+                                        {% endif %}
+                                        <div>
+                                            <div class="fw-bold">{{ report.title|truncate(30) }}</div>
+                                            <div class="text-muted small">{{ report.issue_type|default('Other', true) }}</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge 
+                                        {% if report.status == 'pending' %}bg-secondary
+                                        {% elif report.status == 'in_review' %}bg-info
+                                        {% elif report.status == 'in_progress' %}bg-primary
+                                        {% elif report.status == 'resolved' %}bg-success
+                                        {% else %}bg-danger{% endif %}">
+                                        {{ report.status|replace('_', ' ')|title }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="badge 
+                                        {% if report.severity == 'low' %}bg-success
+                                        {% elif report.severity == 'medium' %}bg-warning
+                                        {% else %}bg-danger{% endif %}">
+                                        {{ report.severity|title }}
+                                    </span>
+                                </td>
+                                <td>{{ report.created_at.strftime('%b %d, %Y') }}</td>
+                                <td>
+                                    <a href="{{ url_for('view_report', report_id=report.id) }}" 
+                                       class="btn btn-sm btn-outline-primary"
+                                       title="View Details">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    {% if current_user.role in ['admin', 'official'] %}
+                                    <a href="{{ url_for('update_status', report_id=report.id) }}" 
+                                       class="btn btn-sm btn-outline-secondary"
+                                       title="Update Status">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="text-center py-5">
+                    <div class="mb-3">
+                        <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
+                    </div>
+                    <h4>No reports found</h4>
+                    <p class="text-muted">You haven't submitted any reports yet.</p>
+                    <a href="{{ url_for('report_issue') }}" class="btn btn-primary">
+                        <i class="bi bi-plus-circle"></i> Create Your First Report
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+    .report-image {
+        width: 50px;
+        height: 50px;
+        object-fit: cover;
+        border-radius: 4px;
+    }
+    
+    .table th {
+        font-weight: 600;
+        border-top: none;
+    }
+    
+    .table td {
+        vertical-align: middle;
+    }
+    
+    .badge {
+        font-weight: 500;
+        padding: 0.35em 0.65em;
+    }
+</style>
+{% endblock %}

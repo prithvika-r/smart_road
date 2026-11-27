@@ -1,0 +1,326 @@
+{% extends "base.html" %}
+
+{% block title %}Report an Issue - {{ super() }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    #map {
+        height: 400px;
+        width: 100%;
+        margin-bottom: 1rem;
+        border-radius: 8px;
+        border: 1px solid #dee2e6;
+    }
+    .image-preview {
+        max-width: 100%;
+        max-height: 300px;
+        margin-top: 1rem;
+        display: none;
+    }
+    #camera-feed {
+        width: 100%;
+        max-width: 100%;
+        height: auto;
+        margin-bottom: 1rem;
+        display: none;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h4 class="mb-0">Report a Road Issue</h4>
+            </div>
+            <div class="card-body">
+                <form id="reportForm" method="POST" enctype="multipart/form-data" action="{{ url_for('report_issue') }}">
+                    <div class="mb-3">
+                        <label for="title" class="form-label">Issue Title <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="title" name="title" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea class="form-control" id="description" name="description" rows="3"></textarea>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Add Photo <span class="text-muted">(Optional)</span></label>
+                        
+                        <div class="btn-group w-100 mb-2" role="group">
+                            <input type="file" class="form-control d-none" id="image-upload" name="image" accept="image/*">
+                            <button type="button" class="btn btn-outline-primary" id="uploadBtn">
+                                <i class="bi bi-upload"></i> Upload Photo
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" id="cameraBtn">
+                                <i class="bi bi-camera"></i> Take Photo
+                            </button>
+                        </div>
+                        
+                        <div class="text-center">
+                            <img id="imagePreview" class="image-preview img-thumbnail" alt="Preview">
+                            <video id="camera-feed" autoplay playsinline></video>
+                            <button type="button" id="captureBtn" class="btn btn-primary mt-2" style="display: none;">
+                                <i class="bi bi-camera"></i> Capture
+                            </button>
+                        </div>
+                        <input type="hidden" id="capturedImage" name="captured_image">
+                    </div>
+                    
+                    <!-- AI Prediction Section -->
+                    <div class="mb-3" id="aiPrediction" style="display: none;">
+                        <label class="form-label">AI Analysis</label>
+                        <div class="card border-info">
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <label class="form-label">Predicted Issue Type</label>
+                                        <select class="form-select" id="issueType" name="issue_type">
+                                            <option value="">Select issue type</option>
+                                            <option value="pothole">Pothole</option>
+                                            <option value="crack">Crack</option>
+                                            <option value="drainage issue">Drainage Issue</option>
+                                            <option value="garbage pile">Garbage Pile</option>
+                                            <option value="streetlight issue">Streetlight Issue</option>
+                                            <option value="other">Other</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label">Severity</label>
+                                        <select class="form-select" id="severity" name="severity">
+                                            <option value="">Select severity</option>
+                                            <option value="low">Low</option>
+                                            <option value="medium">Medium</option>
+                                            <option value="high">High</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="mt-2">
+                                    <small class="text-muted">AI Confidence: <span id="aiConfidence">-</span>%</small>
+                                </div>
+                                <div class="alert alert-info mt-2">
+                                    <i class="bi bi-info-circle"></i> Please review the AI prediction above and confirm or correct it before submitting.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Location <span class="text-danger">*</span></label>
+                        <div id="map"></div>
+                        <div class="alert alert-info mt-2">
+                            <i class="bi bi-info-circle"></i> Drag the marker to the exact location of the issue.
+                        </div>
+                        <input type="hidden" id="latitude" name="latitude" required>
+                        <input type="hidden" id="longitude" name="longitude" required>
+                    </div>
+                    
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-send"></i> Submit Report
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- Include Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+
+<script>
+// Initialize map
+let map;
+let marker;
+
+// Default coordinates (can be set to user's current location)
+let defaultLat = 12.9716;  // Default to Bangalore
+let defaultLng = 77.5946;
+
+// Initialize the map
+function initMap() {
+    map = L.map('map').setView([defaultLat, defaultLng], 15);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+    
+    // Add marker
+    marker = L.marker([defaultLat, defaultLng], {
+        draggable: true
+    }).addTo(map);
+    
+    // Update hidden fields when marker is moved
+    marker.on('dragend', function() {
+        const latlng = marker.getLatLng();
+        document.getElementById('latitude').value = latlng.lat;
+        document.getElementById('longitude').value = latlng.lng;
+    });
+    
+    // Set initial values
+    document.getElementById('latitude').value = defaultLat;
+    document.getElementById('longitude').value = defaultLng;
+    
+    // Try to get user's current location
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const userLat = position.coords.latitude;
+                const userLng = position.coords.longitude;
+                
+                // Update map view and marker
+                map.setView([userLat, userLng], 15);
+                marker.setLatLng([userLat, userLng]);
+                
+                // Update hidden fields
+                document.getElementById('latitude').value = userLat;
+                document.getElementById('longitude').value = userLng;
+            },
+            (error) => {
+                console.error("Error getting location:", error);
+            }
+        );
+    }
+}
+
+// Image upload handling
+document.getElementById('uploadBtn').addEventListener('click', function() {
+    document.getElementById('image-upload').click();
+});
+
+document.getElementById('image-upload').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const img = document.getElementById('imagePreview');
+            img.src = event.target.result;
+            img.style.display = 'block';
+            
+            // Hide camera feed if it's visible
+            document.getElementById('camera-feed').style.display = 'none';
+            document.getElementById('captureBtn').style.display = 'none';
+            
+            // Stop camera if it's running
+            stopCamera();
+        };
+        reader.readAsDataURL(file);
+    }
+});
+
+// Camera handling
+let stream = null;
+
+document.getElementById('cameraBtn').addEventListener('click', function() {
+    const video = document.getElementById('camera-feed');
+    const captureBtn = document.getElementById('captureBtn');
+    
+    // Hide image preview if visible
+    document.getElementById('imagePreview').style.display = 'none';
+    
+    // Show camera feed and capture button
+    video.style.display = 'block';
+    captureBtn.style.display = 'block';
+    
+    // Access the camera
+    navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+        .then(function(mediaStream) {
+            stream = mediaStream;
+            video.srcObject = mediaStream;
+            video.play();
+        })
+        .catch(function(err) {
+            console.error("Error accessing camera:", err);
+            alert("Could not access the camera. Please check permissions and try again.");
+        });
+});
+
+document.getElementById('captureBtn').addEventListener('click', function() {
+    const video = document.getElementById('camera-feed');
+    const canvas = document.createElement('canvas');
+    const img = document.getElementById('imagePreview');
+    
+    // Set canvas dimensions to match video
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    
+    // Draw current video frame to canvas
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    
+    // Convert canvas to data URL and set as image source
+    img.src = canvas.toDataURL('image/jpeg');
+    img.style.display = 'block';
+    
+    // Hide camera feed
+    video.style.display = 'none';
+    
+    // Stop camera
+    stopCamera();
+    
+    // Store the captured image data in a hidden field
+    document.getElementById('capturedImage').value = img.src;
+    
+    // Create a file object from the data URL
+    const file = dataURLtoFile(img.src, 'capture.jpg');
+    
+    // Create a new FileList and DataTransfer to simulate file input
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(file);
+    document.getElementById('image-upload').files = dataTransfer.files;
+});
+
+// Helper function to convert data URL to File object
+function dataURLtoFile(dataurl, filename) {
+    const arr = dataurl.split(',');
+    const mime = arr[0].match(/:(.*?);/)[1];
+    const bstr = atob(arr[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    
+    while (n--) {
+        u8arr[n] = bstr.charCodeAt(n);
+    }
+    
+    return new File([u8arr], filename, { type: mime });
+}
+
+// Function to stop camera
+function stopCamera() {
+    if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+    }
+}
+
+// Initialize the map when the page loads
+document.addEventListener('DOMContentLoaded', function() {
+    initMap();
+    
+    // Handle form submission
+    document.getElementById('reportForm').addEventListener('submit', function(e) {
+        // Additional validation can be added here
+        const lat = document.getElementById('latitude').value;
+        const lng = document.getElementById('longitude').value;
+        
+        if (!lat || !lng) {
+            e.preventDefault();
+            alert('Please select a location on the map.');
+            return false;
+        }
+        
+        return true;
+    });
+});
+
+// Clean up camera when leaving the page
+window.addEventListener('beforeunload', function() {
+    stopCamera();
+});
+</script>
+{% endblock %}
